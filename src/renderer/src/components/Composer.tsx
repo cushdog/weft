@@ -1,15 +1,18 @@
-// The composer: a real text editor for the prompt line. Click anywhere,
-// select, multi-line — Enter ships the line to the PTY.
+// The composer, redesigned as the terminal's live edge: a real text editor
+// rendered *inside* the terminal at the exact cursor cell, continuing the
+// shell's own prompt. You type in the stream, not into a dock below it.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 import { fuzzyMatch } from '../fuzzy'
 import { Icon } from '../icons'
 import { runtimeOf, useStore } from '../store'
 import * as reg from '../terminals'
+import type { EdgeInfo } from '../terminals'
 
 const api = window.weft
 const EMPTY: string[] = []
+const MAX_LINES = 6
 
 interface CompleteMenu {
   kind: 'complete'
@@ -41,7 +44,10 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
   const [value, setValue] = useState(() => reg.getDraft(tabId))
   const [manualMask, setManualMask] = useState(false)
   const [menu, setMenu] = useState<Menu | null>(null)
-  const [echo, setEcho] = useState<{ text: string; n: number } | null>(null)
+  const [edge, setEdge] = useState<EdgeInfo | null>(null)
+  const [focused, setFocused] = useState(false)
+  const [taH, setTaH] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const histIdx = useRef<number | null>(null)
@@ -51,6 +57,9 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
   maskedRef.current = isMasked
 
   const uniqHistory = useMemo(() => [...new Set(history)], [history])
+
+  // Follow the terminal's cursor cell — the input lives where the shell is.
+  useEffect(() => reg.subscribeEdge(tabId, setEdge), [tabId])
 
   // Draft survives tab switches and app restarts within the session.
   useEffect(() => {
@@ -83,13 +92,16 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
     [tabId]
   )
 
-  // Auto-grow up to ~6 lines.
+  // Auto-grow with the terminal's own line rhythm.
+  const cellH = edge?.cellH ?? Math.round(settings.fontSize * 1.3)
   useEffect(() => {
     const ta = taRef.current
     if (!ta) return
     ta.style.height = '0px'
-    ta.style.height = Math.min(ta.scrollHeight, 138) + 'px'
-  }, [value, isMasked])
+    const h = Math.min(ta.scrollHeight, cellH * MAX_LINES)
+    ta.style.height = h + 'px'
+    setTaH(h)
+  }, [value, isMasked, cellH, edge?.width])
 
   const historyItems = useMemo(() => {
     if (menu?.kind !== 'history') return EMPTY
@@ -147,7 +159,6 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
     reg.write(tabId, text.includes('\n') ? `\x1b[200~${text}\x1b[201~\r` : text + '\r')
     useStore.getState().appendHistory(threadId, text)
     if (!settings.welcomed) useStore.getState().updateSettings({ welcomed: true })
-    setEcho((e) => ({ text: text.split('\n')[0], n: (e?.n ?? 0) + 1 }))
     setValue('')
     resetTransient()
     reg.scrollToBottom(tabId)
@@ -364,10 +375,59 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
     }
   }
 
+  // ------------------------------------------------------------- placement
+  // EdgeInfo is relative to the terminal wrapper; convert into this overlay's
+  // coordinate space, wrap to a fresh line when the prompt sits too far right,
+  // and shift up when a tall draft would fall off the sheet.
+  const root = rootRef.current
+  let offX = 0
+  let offY = 0
+  if (root && edge) {
+    const w = reg.wrapperEl(tabId)
+    if (w) {
+      const a = w.getBoundingClientRect()
+      const b = root.getBoundingClientRect()
+      offX = a.left - b.left
+      offY = a.top - b.top
+    }
+  }
+  const rootW = root?.clientWidth ?? 0
+  const rootH = root?.clientHeight ?? 0
+  let inLeft = offX + (edge?.left ?? 0)
+  let inTop = offY + (edge?.top ?? 0)
+  if (edge && rootW - inLeft < 220) {
+    inLeft = offX
+    inTop += edge.cellH
+  }
+  const inW = Math.max(120, rootW - inLeft - 14)
+  const contentH = Math.max(taH, cellH)
+  inTop -= Math.max(0, inTop + contentH + 10 - rootH)
+  const hidden = !edge || !edge.visible
+
+  const menuAbove = inTop > rootH * 0.45
+  const menuW = Math.min(560, Math.max(220, rootW - 28))
+  const menuLeft = Math.min(Math.max(14, inLeft), Math.max(14, rootW - menuW - 14))
+  const menuStyle: CSSProperties = menuAbove
+    ? { left: menuLeft, width: menuW, bottom: rootH - inTop + 8 }
+    : { left: menuLeft, width: menuW, top: inTop + contentH + 8 }
+
+  // On a bare line (no shell prompt to continue) the composer brings its own.
+  const ownGlyph = !!edge && edge.left === 0 && inLeft === offX
+
+  const inputStyle: CSSProperties = {
+    left: inLeft,
+    top: inTop,
+    width: inW,
+    fontSize: settings.fontSize,
+    lineHeight: cellH + 'px',
+    opacity: hidden ? 0 : 1,
+    pointerEvents: hidden ? 'none' : 'auto'
+  }
+
   return (
-    <div className={'composer' + (isMasked ? ' is-masked' : '')}>
-      {menu && menuItems.length > 0 && (
-        <div className="cmenu">
+    <div ref={rootRef} className={'ledge' + (isMasked ? ' is-masked' : '')}>
+      {menu && menuItems.length > 0 && !hidden && (
+        <div className="cmenu" style={menuStyle}>
           <div className="cmenu-head mono">
             <Icon name={menu.kind === 'history' ? 'history' : 'folder'} size={11} />
             {menu.kind === 'history' ? 'history — type to filter' : 'tab to cycle · ⏎ to accept'}
@@ -387,22 +447,24 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
           </div>
         </div>
       )}
-      {echo && (
-        <div key={echo.n} className="composer-echo mono" onAnimationEnd={() => setEcho(null)}>
-          <span className="glyph-mini">❯</span> {echo.text}
-        </div>
-      )}
-      <div className="composer-box">
-        <span className="glyph mono">{isMasked ? '•' : '❯'}</span>
+
+      <div className="ledge-input mono" style={inputStyle}>
+        {ownGlyph && (
+          <span className="ledge-glyph" style={{ width: (edge?.cellW ?? 8) * 2 }}>
+            {isMasked ? '•' : '❯'}
+          </span>
+        )}
         {isMasked ? (
           <input
             ref={inputRef}
             type="password"
-            className="composer-input mono"
+            className="ledge-field mono"
             value={value}
             placeholder="input is masked"
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={onMaskKeyDown}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
           />
         ) : (
           <div className="ta-wrap">
@@ -412,7 +474,7 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
             </div>
             <textarea
               ref={taRef}
-              className="composer-input mono"
+              className="ledge-field mono"
               rows={1}
               value={value}
               placeholder="run a command"
@@ -423,32 +485,49 @@ export function Composer({ tabId, threadId }: { tabId: string; threadId: string 
                 setValue(e.target.value)
                 histIdx.current = null
                 if (menu?.kind === 'complete') setMenu(null)
+                if (edge && !edge.visible) reg.scrollToBottom(tabId)
               }}
               onKeyDown={onKeyDown}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
             />
           </div>
         )}
-        <div className="composer-side">
-          {isMasked ? (
-            <button
-              className="ibtn on"
-              data-tip="Unmask input"
-              onClick={() => {
-                setManualMask(false)
-                useStore.getState().setRuntime(tabId, { masked: false })
-              }}
-            >
-              <Icon name="eye" size={13} />
-            </button>
-          ) : (
-            <button className="ibtn ghost-btn" data-tip="Mask input" onClick={() => setManualMask(true)}>
-              <Icon name="eye-off" size={13} />
-            </button>
-          )}
-          <span className="hints mono">
-            <kbd>⏎</kbd> run · <kbd>⌃R</kbd> history · <kbd>⇥</kbd> paths
-          </span>
-        </div>
+      </div>
+
+      {hidden && edge && (
+        <button
+          className="ledge-pill mono"
+          onClick={() => {
+            reg.scrollToBottom(tabId)
+            reg.focusComposer(tabId)
+          }}
+        >
+          <Icon name="arrow-down" size={11} />
+          <span>live edge</span>
+        </button>
+      )}
+
+      <div className={'ledge-side' + (focused && !hidden ? ' show' : '')}>
+        {isMasked ? (
+          <button
+            className="ibtn mini on"
+            data-tip="Unmask input"
+            onClick={() => {
+              setManualMask(false)
+              useStore.getState().setRuntime(tabId, { masked: false })
+            }}
+          >
+            <Icon name="eye" size={13} />
+          </button>
+        ) : (
+          <button className="ibtn mini" data-tip="Mask input" onClick={() => setManualMask(true)}>
+            <Icon name="eye-off" size={13} />
+          </button>
+        )}
+        <span className="hints mono">
+          <kbd>⏎</kbd> run · <kbd>⇧⏎</kbd> line · <kbd>⌃R</kbd> history · <kbd>⇥</kbd> paths
+        </span>
       </div>
     </div>
   )

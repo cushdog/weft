@@ -57,10 +57,25 @@ Thread  ("infra bake", sky)
 - **Send to agent** (⇧⌘A): select text in any tab — an error, a diff, a path — and send it
   straight into the thread's Claude tab as a paste. No copy/switch/paste dance.
 
-## 4. The composer (signature interaction)
+## 4. The live edge (signature interaction)
 
-A persistent input strip docked under each shell's output — a *real* `<textarea>`:
+*(Redesigned July 2026 after a design review: the docked input strip read as "sending text
+at a static thing." Research direction: conversational UIs put the input at the live edge of
+the stream; block editors give history structure; Arc/Figma float chrome over content instead
+of framing it. The composer now lives inside the terminal.)*
 
+The composer is a *real* `<textarea>` rendered **inside the terminal at the exact cursor
+cell**, continuing the shell's own prompt — you type in the stream, not into a dock:
+
+- The input rides the cursor: it sits right after the prompt, follows the live edge as
+  output streams, and your submitted line becomes output *in place* — no teleporting text.
+- A faint thread-hue **live-row band** (with a 2px edge tick at the sheet's border) marks
+  "now" against history. On a bare line the composer brings its own thread-hued `❯`.
+- A **gutter rail** runs along the left — a hairline warp thread with a tick per submitted
+  command, so scrollback reads as blocks, not a wall of text. ⌘↑/↓ jumps between them.
+- Scroll into history and the input clips away; a floating **"↓ live edge"** pill returns
+  you to now. Typing while scrolled snaps back automatically.
+- Quiet helpers (mask toggle, key hints) float in the sheet's corner only while composing.
 - Click anywhere in it, select, edit — it's a text editor, no modal.
 - **Enter** runs (sent to the PTY); **⇧Enter** newline; multi-line sends via bracketed paste.
 - **↑/↓** walk history at the line boundaries; **⌃R** opens an inline fuzzy history menu
@@ -113,16 +128,21 @@ mauve magenta, eucalyptus cyan) — legible on `#100F0D`, no pure primaries.
 
 ### Space & chrome
 
-- Frameless window, `hiddenInset` traffic lights over the sidebar. **One** header per pane
-  (breadcrumb · cwd · actions) — no stacked title bars.
-- Hairline borders for structure; shadows only on floating layers (palette, menus).
-- 4px grid; sidebar rows 28px; pane header 34px; radii 6/10/14.
+- Frameless window, `hiddenInset` traffic lights over the sidebar.
+- **The terminal is a sheet**: each pane is one continuous rounded canvas (radius 14,
+  hairline border, soft shadow) floating on the app surface. No stacked slabs — the
+  header floats *over* the sheet on a scrim gradient, and the prompt lives *inside* it.
+  Focus tints the sheet's border with the thread hue.
+- Hairline borders for structure; shadows only on floating layers (palette, menus) and
+  the sheets themselves.
+- 4px grid; sidebar rows 28px; floating pane header 46px; radii 6/10/14.
 
 ### Motion spec (structure, not decoration)
 
 | Moment | Motion |
 |---|---|
-| Submit command | line rises 6px & fades (240ms) — "it was sent" |
+| Submit command | the line stays put and becomes output; a gutter tick settles in (240ms) |
+| Live edge moves | band glides to the new row (90ms) |
 | Switch thread | accents crossfade to new hue (200ms) |
 | Active tab change | hue pill *slides* between sidebar rows (180ms) |
 | New/closed tab | row height eases in/out (160ms) |
