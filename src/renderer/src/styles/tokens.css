@@ -1,0 +1,83 @@
+/* Weft design tokens — "ink & undyed linen"
+   Warm charcoal surfaces (never blue-black), linen text, brass accent.
+   The active thread's hue arrives as --thread (set inline on .app). */
+
+:root,
+[data-theme='dusk'] {
+  /* surfaces, deepest → most raised */
+  --bg-term: #100f0d;
+  --bg-app: #151412;
+  --bg-panel: #191715;
+  --bg-raised: #1e1c19;
+  --bg-hover: rgba(235, 231, 222, 0.055);
+  --bg-active: rgba(235, 231, 222, 0.09);
+
+  /* structure */
+  --line: rgba(235, 231, 222, 0.07);
+  --line-strong: rgba(235, 231, 222, 0.13);
+
+  /* text */
+  --tx-1: #ebe7de;
+  --tx-2: #c9c4b9;
+  --tx-3: #8f8a7e;
+  --tx-4: #5f5b52;
+
+  /* color */
+  --acc: #d3a95c;
+  --acc-ink: #181206;
+  --danger: #d97f70;
+  --ok: #9dba82;
+  --info: #8faec9;
+
+  --thread: var(--acc);
+
+  /* floating layers */
+  --shadow-float: 0 18px 60px -12px rgba(0, 0, 0, 0.65), 0 4px 14px -6px rgba(0, 0, 0, 0.5);
+  --backdrop: rgba(10, 9, 8, 0.45);
+
+  /* type */
+  --font-ui: 'Inter Variable', -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'SF Mono', Menlo, monospace;
+
+  /* shape */
+  --r-sm: 6px;
+  --r-md: 9px;
+  --r-lg: 13px;
+
+  /* motion */
+  --t-fast: 90ms;
+  --t-med: 150ms;
+  --t-slow: 230ms;
+  --ease: cubic-bezier(0.22, 0.9, 0.28, 1);
+  --ease-pop: cubic-bezier(0.3, 1.25, 0.4, 1);
+
+  color-scheme: dark;
+}
+
+[data-theme='dawn'] {
+  --bg-term: #fbf9f3;
+  --bg-app: #f2efe7;
+  --bg-panel: #ece8de;
+  --bg-raised: #e6e1d5;
+  --bg-hover: rgba(58, 54, 46, 0.06);
+  --bg-active: rgba(58, 54, 46, 0.1);
+
+  --line: rgba(58, 54, 46, 0.1);
+  --line-strong: rgba(58, 54, 46, 0.18);
+
+  --tx-1: #33302a;
+  --tx-2: #57524a;
+  --tx-3: #8f8a7e;
+  --tx-4: #b3ac9e;
+
+  --acc: #a0762b;
+  --acc-ink: #fdfbf6;
+  --danger: #b04a3c;
+  --ok: #5f7d43;
+  --info: #46698c;
+
+  --shadow-float: 0 18px 55px -14px rgba(60, 50, 30, 0.35), 0 4px 14px -6px rgba(60, 50, 30, 0.22);
+  --backdrop: rgba(90, 82, 66, 0.28);
+
+  color-scheme: light;
+}
