@@ -135,7 +135,7 @@ kbd {
   transition-delay: 420ms;
 }
 .sb-foot [data-tip]::after,
-.composer [data-tip]::after {
+.ledge [data-tip]::after {
   top: auto;
   bottom: calc(100% + 7px);
 }
@@ -591,60 +591,88 @@ button.chip:hover {
   box-shadow: 0 0 8px color-mix(in srgb, var(--acc) 65%, transparent);
 }
 
-/* ============================================================ panes */
+/* ============================================================ panes
+   The terminal is one continuous sheet: a rounded canvas floating on the
+   app surface, chrome floating over it, the prompt living inside it. */
 
 .pane-area {
   flex: 1;
   min-height: 0;
   display: flex;
+  padding: 10px 12px 12px;
 }
 
 .pane {
   display: flex;
   flex-direction: column;
   min-width: 200px;
+  min-height: 0;
   flex: 1 1 auto;
 }
 .pane-area.split .pane {
   flex: 0 1 auto;
 }
 
+.sheet {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg-term);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sheet);
+  overflow: hidden;
+  transition:
+    background-color var(--t-slow) var(--ease),
+    border-color var(--t-slow) var(--ease);
+}
+.pane.focused .sheet {
+  border-color: color-mix(in srgb, var(--thread) 26%, var(--line));
+}
+
 .divider {
-  width: 9px;
-  margin: 0 -4px;
+  width: 11px;
+  margin: 0 -1px;
   z-index: 4;
   cursor: col-resize;
   display: flex;
   justify-content: center;
+  align-items: center;
   flex: none;
 }
 .divider-line {
-  width: 1px;
-  background: var(--line);
-  transition: background-color var(--t-fast) var(--ease), width var(--t-fast) var(--ease);
+  width: 2px;
+  height: 34px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition: background-color var(--t-fast) var(--ease), height var(--t-med) var(--ease);
 }
 .divider:hover .divider-line,
 .pane-area.resizing .divider-line {
-  width: 3px;
-  border-radius: 2px;
+  height: 60px;
   background: color-mix(in srgb, var(--thread) 55%, transparent);
 }
 
+/* chrome floats over the sheet on a soft scrim — no bar, no border */
 .pane-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 7;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
-  padding: 0 10px 0 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-app);
+  height: 46px;
+  padding: 0 10px 4px 16px;
+  background: linear-gradient(
+    to bottom,
+    var(--bg-term) 26%,
+    color-mix(in srgb, var(--bg-term) 72%, transparent) 74%,
+    transparent
+  );
   -webkit-app-region: drag;
-  transition: background-color var(--t-slow) var(--ease), box-shadow var(--t-med) var(--ease);
-  flex: none;
   min-width: 0;
-}
-.pane.focused .pane-head {
-  box-shadow: inset 0 -1.5px 0 color-mix(in srgb, var(--thread) 50%, transparent);
 }
 .pane-head button,
 .pane-head .cwd {
@@ -720,19 +748,17 @@ button.chip:hover {
 }
 
 .pane-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  background: var(--bg-term);
-  transition: background-color var(--t-slow) var(--ease);
+  position: absolute;
+  inset: 0;
 }
 
 .termhost {
   position: absolute;
   inset: 0;
-  padding: 10px 2px 6px 14px;
+  padding: 52px 6px 16px 34px;
 }
 .term-wrap {
+  position: relative;
   width: 100%;
   height: 100%;
 }
@@ -743,11 +769,59 @@ button.chip:hover {
   border-width: 2px;
 }
 
+/* the loom rail: a hairline warp thread with a tick per command */
+.term-gutter {
+  position: absolute;
+  left: -19px;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  pointer-events: none;
+  z-index: 2;
+}
+.term-gutter::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--thread) 14%, transparent);
+  transition: background-color var(--t-slow) var(--ease);
+}
+.term-tick {
+  position: absolute;
+  left: 1px;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--thread) 55%, transparent);
+  transition: background-color var(--t-slow) var(--ease);
+  animation: tick-in 240ms var(--ease-pop);
+}
+
+/* the live row: a faint wash of the thread hue marking "now" */
+.term-liverow {
+  position: absolute;
+  left: -34px;
+  right: -6px;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--thread) 7%, transparent),
+    color-mix(in srgb, var(--thread) 3%, transparent) 55%,
+    transparent
+  );
+  border-left: 2px solid color-mix(in srgb, var(--thread) 60%, transparent);
+  transition: top 90ms var(--ease);
+}
+
 /* ============================================================ search bar */
 
 .searchbar {
   position: absolute;
-  top: 10px;
+  top: 50px;
   right: 12px;
   z-index: 6;
   display: flex;
@@ -825,40 +899,34 @@ button.chip:hover {
   margin-top: 14px;
 }
 
-/* ============================================================ composer */
+/* ============================================================ live edge
+   The prompt is not a bar under the terminal — it IS the terminal's cursor.
+   .ledge overlays the sheet; the input sits at the exact cursor cell. */
 
-.composer {
-  position: relative;
-  padding: 9px 12px 11px;
-  border-top: 1px solid var(--line);
-  background: var(--bg-app);
-  transition: background-color var(--t-slow) var(--ease);
-  flex: none;
-  animation: composer-in var(--t-slow) var(--ease);
+.ledge {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.composer-box {
+.ledge-input {
+  position: absolute;
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 0 10px 0 12px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  transition: border-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease);
-}
-.composer-box:focus-within {
-  border-color: color-mix(in srgb, var(--thread) 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--thread) 10%, transparent);
+  pointer-events: auto;
+  transition: opacity var(--t-med) var(--ease);
 }
 
-.composer .glyph {
-  font-size: 13px;
+.ledge-glyph {
+  flex: none;
   font-weight: 600;
   color: var(--thread);
-  padding-top: 8px;
-  flex: none;
   transition: color var(--t-slow) var(--ease);
+}
+.ledge.is-masked .ledge-glyph {
+  color: var(--acc);
 }
 
 .ta-wrap {
@@ -867,34 +935,39 @@ button.chip:hover {
   min-width: 0;
 }
 
-.composer-input {
+.ledge-field {
   display: block;
   width: 100%;
   background: transparent;
   border: none;
   outline: none;
   resize: none;
-  font-size: 13px;
-  line-height: 1.5;
-  padding: 7.5px 0;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: var(--term-fg);
   caret-color: var(--thread);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
   position: relative;
   z-index: 1;
 }
-.composer-input::placeholder {
-  color: var(--tx-4);
+.ledge-field::placeholder {
+  color: color-mix(in srgb, var(--tx-4) 80%, transparent);
 }
-input.composer-input {
-  padding: 7.5px 0;
-  height: 36px;
+input.ledge-field {
+  height: 1lh;
+}
+.ledge.is-masked .ledge-field {
+  caret-color: var(--acc);
 }
 
 .ghostline {
   position: absolute;
   inset: 0;
-  padding: 7.5px 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: inherit;
+  line-height: inherit;
   white-space: pre-wrap;
   word-break: break-all;
   overflow: hidden;
@@ -907,67 +980,70 @@ input.composer-input {
   color: var(--tx-4);
 }
 
-.composer-side {
+/* quiet helpers float in the sheet's corner, only while composing */
+.ledge-side {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-top: 5px;
-  flex: none;
+  gap: 7px;
+  padding: 4px 9px 4px 6px;
+  background: color-mix(in srgb, var(--bg-term) 82%, var(--bg-raised));
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity var(--t-med) var(--ease), transform var(--t-med) var(--ease);
 }
-.composer .hints {
+.ledge-side.show {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.ledge-side .hints {
   font-size: 10px;
   color: var(--tx-4);
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 3px;
   white-space: nowrap;
 }
-.composer-box:focus-within ~ * .hints,
-.composer-box:focus-within .hints {
-  display: inline-flex;
-}
-.ghost-btn {
-  opacity: 0;
-  transition: opacity var(--t-fast);
-}
-.composer-box:hover .ghost-btn,
-.composer-box:focus-within .ghost-btn {
-  opacity: 1;
-}
 
-.composer.is-masked .composer-box {
-  border-color: color-mix(in srgb, var(--acc) 55%, transparent);
-}
-.composer.is-masked .glyph {
-  color: var(--acc);
-}
-
-/* submitted line rises out of the box */
-.composer-echo {
+/* scrolled into history? one pill returns you to now */
+.ledge-pill {
   position: absolute;
-  top: -8px;
-  left: 34px;
-  right: 34px;
-  font-size: 12px;
-  color: var(--tx-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  animation: rise 300ms var(--ease) forwards;
-  z-index: 3;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--tx-2);
+  font-size: 11px;
+  pointer-events: auto;
+  animation: pop-up var(--t-med) var(--ease-pop);
 }
-.composer-echo .glyph-mini {
+.ledge-pill:hover {
+  color: var(--tx-1);
+  border-color: color-mix(in srgb, var(--thread) 45%, transparent);
+}
+.ledge-pill svg {
   color: var(--thread);
 }
 
-/* dropdown (history / completions) — anchored, never a modal */
+/* dropdown (history / completions) — anchored to the prompt, never a modal */
 .cmenu {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% - 2px);
   z-index: 8;
+  pointer-events: auto;
   background: var(--bg-raised);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
@@ -1499,17 +1575,6 @@ input.composer-input {
   }
 }
 
-@keyframes rise {
-  from {
-    transform: translateY(10px);
-    opacity: 0.85;
-  }
-  to {
-    transform: translateY(-12px);
-    opacity: 0;
-  }
-}
-
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -1544,16 +1609,16 @@ input.composer-input {
   }
 }
 
+@keyframes tick-in {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0;
+  }
+}
+
 @keyframes row-in {
   from {
     opacity: 0;
     transform: translateX(-4px);
-  }
-}
-
-@keyframes composer-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
   }
 }

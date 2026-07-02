@@ -56,73 +56,75 @@ export function Pane({
         if (hasSibling) setFocusedPane(side)
       }}
     >
-      <header className="pane-head" onContextMenu={(e) => openTabCtx(e, threadId, tabId)}>
-        {!sidebarOpen && side === 'left' && (
-          <button className="ibtn no-drag" data-tip="Show sidebar · ⌘B" onClick={() => dispatch('sidebar')}>
-            <Icon name="sidebar" />
-          </button>
-        )}
-        <div className="crumb">
-          <span className="crumb-thread">{thread.name}</span>
-          <Icon name="chevron" size={10} className="crumb-sep" />
-          {tab.kind === 'agent' && <Icon name="sparkle" size={11} className="crumb-spark" />}
-          <span className="crumb-tab">{tab.title}</span>
-          {pinnedHere && <Icon name="pin" size={10} className="crumb-pin" />}
-        </div>
-        {tab.cwd && (
-          <button
-            className="cwd mono no-drag"
-            title={tab.cwd}
-            onClick={() => {
-              void navigator.clipboard.writeText(tab.cwd)
-              useStore.getState().toast('Path copied', 'check')
-            }}
-          >
-            <Icon name="folder" size={11} />
-            <span>{shortPath(tab.cwd, home)}</span>
-          </button>
-        )}
-        {rt.alt && <span className="chip mono">interactive</span>}
-        {!rt.alt && !tab.composerOn && (
-          <button className="chip mono no-drag" data-tip="Composer is off · ⌘J" onClick={() => dispatch('composer:toggle')}>
-            raw
-          </button>
-        )}
-        <div className="spacer" />
-        <ActivityDot tabId={tabId} />
-        <div className="pane-actions no-drag">
-          <button
-            className={'ibtn' + (searchOpen ? ' on' : '')}
-            data-tip="Find · ⌘F"
-            onClick={() => useStore.getState().setSearchTab(searchOpen ? null : tabId)}
-          >
-            <Icon name="search" />
-          </button>
-          <button
-            className={'ibtn' + (thread.splitOn ? ' on' : '')}
-            data-tip={thread.splitOn ? 'Close split · ⌘\\' : 'Split · ⌘\\'}
-            onClick={() => dispatch('split')}
-          >
-            <Icon name="split" />
-          </button>
-          <button
-            className="ibtn"
-            data-tip="Tab menu"
-            onClick={(e) => openTabCtx({ preventDefault: () => {}, clientX: e.clientX, clientY: e.clientY }, threadId, tabId)}
-          >
-            <Icon name="dots" />
-          </button>
-        </div>
-      </header>
+      <div className="sheet">
+        <header className="pane-head" onContextMenu={(e) => openTabCtx(e, threadId, tabId)}>
+          {!sidebarOpen && side === 'left' && (
+            <button className="ibtn no-drag" data-tip="Show sidebar · ⌘B" onClick={() => dispatch('sidebar')}>
+              <Icon name="sidebar" />
+            </button>
+          )}
+          <div className="crumb">
+            <span className="crumb-thread">{thread.name}</span>
+            <Icon name="chevron" size={10} className="crumb-sep" />
+            {tab.kind === 'agent' && <Icon name="sparkle" size={11} className="crumb-spark" />}
+            <span className="crumb-tab">{tab.title}</span>
+            {pinnedHere && <Icon name="pin" size={10} className="crumb-pin" />}
+          </div>
+          {tab.cwd && (
+            <button
+              className="cwd mono no-drag"
+              title={tab.cwd}
+              onClick={() => {
+                void navigator.clipboard.writeText(tab.cwd)
+                useStore.getState().toast('Path copied', 'check')
+              }}
+            >
+              <Icon name="folder" size={11} />
+              <span>{shortPath(tab.cwd, home)}</span>
+            </button>
+          )}
+          {rt.alt && <span className="chip mono">interactive</span>}
+          {!rt.alt && !tab.composerOn && (
+            <button className="chip mono no-drag" data-tip="Composer is off · ⌘J" onClick={() => dispatch('composer:toggle')}>
+              raw
+            </button>
+          )}
+          <div className="spacer" />
+          <ActivityDot tabId={tabId} />
+          <div className="pane-actions no-drag">
+            <button
+              className={'ibtn' + (searchOpen ? ' on' : '')}
+              data-tip="Find · ⌘F"
+              onClick={() => useStore.getState().setSearchTab(searchOpen ? null : tabId)}
+            >
+              <Icon name="search" />
+            </button>
+            <button
+              className={'ibtn' + (thread.splitOn ? ' on' : '')}
+              data-tip={thread.splitOn ? 'Close split · ⌘\\' : 'Split · ⌘\\'}
+              onClick={() => dispatch('split')}
+            >
+              <Icon name="split" />
+            </button>
+            <button
+              className="ibtn"
+              data-tip="Tab menu"
+              onClick={(e) => openTabCtx({ preventDefault: () => {}, clientX: e.clientX, clientY: e.clientY }, threadId, tabId)}
+            >
+              <Icon name="dots" />
+            </button>
+          </div>
+        </header>
 
-      <div className="pane-body">
-        <TerminalView tabId={tabId} />
-        {searchOpen && <SearchBar tabId={tabId} />}
-        {rt.exited !== null && <ExitOverlay tabId={tabId} code={rt.exited} />}
+        <div className="pane-body">
+          <TerminalView tabId={tabId} />
+          {composerVisible && <Composer key={tabId} tabId={tabId} threadId={threadId} />}
+          {searchOpen && <SearchBar tabId={tabId} />}
+          {rt.exited !== null && <ExitOverlay tabId={tabId} code={rt.exited} />}
+        </div>
       </div>
 
       {!welcomed && side === 'left' && <WelcomeCard />}
-      {composerVisible && <Composer key={tabId} tabId={tabId} threadId={threadId} />}
     </section>
   )
 }

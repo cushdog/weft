@@ -1,3 +1,4 @@
+import './browser-mock'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/jetbrains-mono'
 import '@xterm/xterm/css/xterm.css'
