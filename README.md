@@ -18,12 +18,20 @@ npm run dev          # launch
 
 ## The big ideas
 
+- **The weave**: every command becomes a block. Shell hooks (OSC 133, injected automatically
+  for zsh/bash/fish) mark command boundaries; Weft renders each exchange as a designed,
+  interactive block — tinted command header, exit/duration meta, output that reflows and
+  selects like a document, hover actions (copy · re-run · send to Claude · fold). Running
+  commands stream live — spinners and repainting UIs (Claude Code included) render in place —
+  and full-screen apps rise on a framed "stage", returning you to the composer on exit.
+  ⌘J drops to the classic raw terminal any time.
 - **Threads** (⌘N) group tabs around a task. Each thread gets a chalk hue that dyes the whole
-  interface — indicator, prompt glyph, focus rings — so you always know which task you're holding.
-- **The composer** is a real text editor for the prompt line: click anywhere, select, edit,
-  ⇧⏎ for multi-line. History on ↑/⌃R, fish-style ghost suggestions (→ accepts), Tab completes
-  paths against the tab's live cwd. It auto-hides when a full-screen app (vim, htop, Claude)
-  takes over, and auto-masks password prompts.
+  interface — the selvage rail, prompt glyph, focus rings — so you always know which task
+  you're holding.
+- **The composer** is the loose end of the thread — the next block, not a docked input bar.
+  A real text editor: click anywhere, select, edit, ⇧⏎ for multi-line. History on ↑/⌃R,
+  fish-style ghost suggestions (→ accepts), Tab completes paths against the tab's live cwd.
+  Just type — printable keys find it from anywhere. Password prompts auto-mask.
 - **Claude tabs** (⇧⌘T) launch your `claude` command with a ✳ badge and busy/waiting status.
   Pin one to a **split** (⌘\) and watch it work while you drive the other tabs.
 - **Send to Claude** (⇧⌘A): select any output — an error, a diff — and it lands in the thread's
@@ -42,10 +50,10 @@ npm run dev          # launch
 | ⌥⌘↑ ↓ | switch threads |
 | ⌘\ | toggle split (pinned tab right) |
 | ⇧⌘A | send selection (or draft) to Claude |
-| ⌘F / ⌘K | find / clear |
-| ⌘J / ⌘I | composer off–on / focus composer |
+| ⌘F / ⌘K | find in blocks / clear session |
+| ⌘J / ⌘I | classic terminal / focus composer |
 | ⌃R | fuzzy history (in composer) |
-| ⌘↑ ⌘↓ | jump between your commands |
+| ⌘↑ ⌘↓ | walk the blocks |
 | ⌘B | sidebar |
 | ⌘± 0 | terminal text size |
 
@@ -70,9 +78,11 @@ Claude tabs restore as shells with `claude -c` pre-filled — resuming is a choi
 
 `WEFT_DEMO=1` seeds art-directed fixture threads (never touches real state).
 `WEFT_SHOT=/path.png` captures a screenshot and exits; `WEFT_SHOT_STATE=palette|settings|light|welcome`
-poses the UI first. Used for design QA.
+poses the UI first. `npx vite --config vite.browser.config.ts` serves the renderer in a plain
+browser with a mock shell that speaks the OSC protocol (try `fail`, `long 200`, `claude`, `vim`).
+Used for design QA.
 
 ## Not yet (see DESIGN.md §9)
 
-Packaging/installers, shell-integration blocks (OSC 133), PATH completions, N-way splits,
+Packaging/installers, persisted block history across relaunch, PATH completions, N-way splits,
 Windows/Linux polish.

@@ -77,6 +77,8 @@ export interface PtySpawnRequest {
 export interface PtySpawnResult {
   id?: string
   pid?: number
+  /** which shell-integration hooks were injected, if any */
+  integration?: 'zsh' | 'bash' | 'fish' | null
   error?: string
 }
 

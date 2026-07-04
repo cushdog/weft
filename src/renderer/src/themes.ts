@@ -81,3 +81,18 @@ const dawn: ITheme = {
 export function xtermTheme(name: ThemeName): ITheme {
   return name === 'dawn' ? dawn : dusk
 }
+
+/** CSS color for an xterm palette index above the themed 16 (256-color set). */
+export function xterm256(idx: number): string {
+  if (idx < 16) return `var(--ansi-${idx})` // themed via tokens.css
+  if (idx < 232) {
+    const v = idx - 16
+    const step = (n: number): number => (n === 0 ? 0 : 55 + n * 40)
+    const r = step(Math.floor(v / 36))
+    const g = step(Math.floor((v % 36) / 6))
+    const b = step(v % 6)
+    return `rgb(${r},${g},${b})`
+  }
+  const gray = 8 + (idx - 232) * 10
+  return `rgb(${gray},${gray},${gray})`
+}

@@ -135,7 +135,7 @@ kbd {
   transition-delay: 420ms;
 }
 .sb-foot [data-tip]::after,
-.ledge [data-tip]::after {
+.composer [data-tip]::after {
   top: auto;
   bottom: calc(100% + 7px);
 }
@@ -752,10 +752,30 @@ button.chip:hover {
   inset: 0;
 }
 
+/* The engine underlay: xterm is always mounted full-size so the pty stays
+   sized and keys encode correctly — but it is only *seen* on the stage
+   (alt-screen apps) and in the classic view. In the weave it can neither be
+   clicked nor typed into. */
+.underlay {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-slow) var(--ease);
+}
+.m-stage .underlay,
+.m-classic .underlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .termhost {
   position: absolute;
   inset: 0;
-  padding: 52px 6px 16px 34px;
+  padding: 52px 6px 16px 24px;
+}
+.m-stage .termhost {
+  padding-top: 88px;
 }
 .term-wrap {
   position: relative;
@@ -769,52 +789,635 @@ button.chip:hover {
   border-width: 2px;
 }
 
-/* the loom rail: a hairline warp thread with a tick per command */
-.term-gutter {
+/* the stage frame: a full-screen app announces itself */
+.stage-bar {
   position: absolute;
-  left: -19px;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  pointer-events: none;
-  z-index: 2;
+  top: 46px;
+  left: 14px;
+  right: 14px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--thread) 8%, var(--bg-raised));
+  border: 1px solid color-mix(in srgb, var(--thread) 30%, transparent);
+  font-size: 10.5px;
+  color: var(--tx-2);
+  animation: pop-up var(--t-med) var(--ease-pop);
 }
-.term-gutter::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: color-mix(in srgb, var(--thread) 14%, transparent);
-  transition: background-color var(--t-slow) var(--ease);
+.stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--thread);
+  animation: breathe 2.4s var(--ease) infinite;
+  flex: none;
 }
-.term-tick {
-  position: absolute;
-  left: 1px;
-  width: 3px;
-  height: 12px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--thread) 55%, transparent);
-  transition: background-color var(--t-slow) var(--ease);
-  animation: tick-in 240ms var(--ease-pop);
+.stage-title {
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--tx-1);
+}
+.stage-meta {
+  color: var(--tx-3);
+}
+.stage-hint {
+  color: var(--tx-4);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hue-chip {
+  color: var(--thread);
+  border-color: color-mix(in srgb, var(--thread) 35%, transparent);
 }
 
-/* the live row: a faint wash of the thread hue marking "now" */
-.term-liverow {
+/* ============================================================ the weave
+   The primary surface: a native scroller of command blocks tied to the
+   selvage rail. Open sections at rest; a soft card materializes on hover;
+   failures keep a tinted wash. The composer is the tail of the thread. */
+
+.flow-wrap {
   position: absolute;
-  left: -34px;
-  right: -6px;
+  inset: 0;
+  transition: opacity var(--t-slow) var(--ease), transform var(--t-slow) var(--ease);
+}
+.m-stage .flow-wrap {
+  opacity: 0;
+  transform: scale(0.99);
   pointer-events: none;
-  z-index: 1;
+}
+
+.flow {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 50px 16px 16px 14px;
+  user-select: text;
+}
+
+.weave {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-left: var(--rail-w);
+}
+/* the warp thread — brightens toward the live end */
+.weave::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 1px;
   background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--thread) 7%, transparent),
-    color-mix(in srgb, var(--thread) 3%, transparent) 55%,
-    transparent
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--thread) 20%, transparent) 42px,
+    color-mix(in srgb, var(--thread) 20%, transparent) calc(100% - 90px),
+    color-mix(in srgb, var(--thread) 52%, transparent)
   );
-  border-left: 2px solid color-mix(in srgb, var(--thread) 60%, transparent);
-  transition: top 90ms var(--ease);
+  transition: background var(--t-slow) var(--ease);
+}
+
+/* ---- blocks */
+
+.xblock {
+  position: relative;
+  margin: 3px 0;
+  padding: 6px 10px 8px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+  animation: block-in 240ms var(--ease);
+}
+.xblock:hover,
+.xblock.selected {
+  background: color-mix(in srgb, var(--bg-raised) 62%, transparent);
+  border-color: var(--line);
+}
+.xblock.selected {
+  border-color: color-mix(in srgb, var(--thread) 40%, transparent);
+}
+.xblock.failed {
+  background: color-mix(in srgb, var(--danger) 5%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.xblock.failed:hover,
+.xblock.failed.selected {
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+}
+.xblock.flash {
+  animation: block-flash 900ms var(--ease);
+}
+
+/* rail nodes — how each exchange ties onto the thread */
+.b-node {
+  position: absolute;
+  left: -26px;
+  top: 11px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 3px solid var(--bg-term);
+  background: color-mix(in srgb, var(--thread) 72%, var(--bg-term));
+  padding: 0;
+  z-index: 2;
+  cursor: pointer;
+  transition: background-color var(--t-slow) var(--ease), transform var(--t-fast) var(--ease);
+}
+button.b-node:hover {
+  transform: scale(1.25);
+}
+.b-node.fail {
+  background: var(--danger);
+}
+.b-node.running,
+.b-node.conduit-dot {
+  background: var(--thread);
+  animation: breathe 2.4s var(--ease) infinite;
+  cursor: default;
+}
+.b-node.appnode {
+  background: transparent;
+  border: none;
+  color: var(--thread);
+}
+.b-node.appnode::after {
+  content: '✳';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+}
+.b-node.loose {
+  top: 13px;
+  width: 15px;
+  height: 15px;
+  left: -27px;
+  background: var(--thread);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--thread) 45%, transparent);
+  cursor: default;
+}
+.b-node.end {
+  background: var(--tx-4);
+  cursor: default;
+}
+.b-node.note {
+  width: 9px;
+  height: 9px;
+  left: -24px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--tx-4);
+  cursor: default;
+}
+.b-node.first {
+  top: 4px;
+  cursor: default;
+}
+
+/* block header — sticky while its output scrolls under it */
+.b-head {
+  position: sticky;
+  top: 40px;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 6px 2px 0;
+  margin-left: -4px;
+  padding-left: 4px;
+  background: linear-gradient(to bottom, var(--bg-term) 62%, color-mix(in srgb, var(--bg-term) 92%, transparent) 86%, transparent);
+  border-radius: 6px;
+  backdrop-filter: blur(5px);
+}
+.xblock:hover .b-head,
+.xblock.selected .b-head {
+  background: none;
+}
+.b-glyph {
+  color: color-mix(in srgb, var(--thread) 72%, var(--tx-3));
+  font-weight: 600;
+  font-size: 12px;
+  flex: none;
+  transition: color var(--t-slow) var(--ease);
+}
+.b-glyph.spark {
+  color: var(--thread);
+}
+.b-cmd {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--tx-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-width: 0;
+}
+.b-cmd .ct-cmd {
+  color: var(--thread);
+  font-weight: 600;
+  transition: color var(--t-slow) var(--ease);
+}
+.b-cmd .ct-flag {
+  color: var(--tx-3);
+}
+.b-cmd .ct-str {
+  color: var(--ok);
+}
+.b-cmd .ct-path {
+  color: var(--tx-2);
+}
+.b-cmd.dim-cmd {
+  color: var(--tx-3);
+  font-style: italic;
+}
+
+.b-meta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 10px;
+  color: var(--tx-4);
+  flex: none;
+  transition: opacity var(--t-med) var(--ease);
+}
+.xblock:hover .b-meta {
+  opacity: 0;
+}
+.b-exit {
+  color: var(--danger);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.b-dur.live {
+  color: var(--thread);
+}
+.b-app-tag {
+  color: var(--thread);
+  letter-spacing: 0.04em;
+}
+
+/* floating action rail — materializes with the hover card */
+.b-actions {
+  position: absolute;
+  right: 0;
+  top: -4px;
+  display: inline-flex;
+  gap: 1px;
+  padding: 2px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  opacity: 0;
+  transform: translateY(3px);
+  pointer-events: none;
+  transition: opacity var(--t-med) var(--ease), transform var(--t-med) var(--ease);
+  z-index: 3;
+}
+.xblock:hover .b-actions,
+.b-actions.show {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* output — a document, not a canvas: selectable, reflowing, linkified */
+.b-out {
+  margin: 3px 0 0 21px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tx-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+.out-line {
+  min-height: 1.45em;
+}
+.sb {
+  font-weight: 600;
+}
+.sd {
+  opacity: 0.62;
+}
+.si {
+  font-style: italic;
+}
+.su {
+  text-decoration: underline;
+}
+.sx {
+  text-decoration: line-through;
+}
+.out-link {
+  color: var(--info);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--info) 45%, transparent);
+  cursor: pointer;
+}
+.out-link:hover {
+  text-decoration-color: var(--info);
+}
+.out-path {
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--tx-3) 55%, transparent);
+  cursor: pointer;
+}
+.out-path:hover {
+  color: var(--thread);
+  text-decoration-color: currentColor;
+}
+
+/* the live canvas keeps the grid's own wrapping and shows the real cursor */
+.lb-canvas {
+  white-space: pre;
+  overflow-x: auto;
+}
+.lb-canvas .out-line {
+  white-space: pre;
+}
+.lb-caret {
+  background: var(--thread);
+  color: var(--acc-ink);
+  border-radius: 2px;
+  animation: caret-blink 1.1s steps(1) infinite;
+}
+
+/* fold seams for long output */
+.b-seam {
+  display: block;
+  width: fit-content;
+  margin: 3px 0;
+  padding: 2px 9px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: var(--tx-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  text-align: left;
+}
+button.b-seam:hover {
+  color: var(--thread);
+  border-color: color-mix(in srgb, var(--thread) 40%, transparent);
+}
+.b-seam.static {
+  border-style: solid;
+  cursor: default;
+}
+
+/* session notes — quiet hairline captions in the flow */
+.b-note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 10px 12px;
+  font-size: 10.5px;
+  color: var(--tx-4);
+}
+.b-note.tone-danger {
+  color: color-mix(in srgb, var(--danger) 70%, var(--tx-4));
+}
+.b-note-time {
+  margin-left: auto;
+  font-size: 9.5px;
+}
+
+/* ---- the composer: the loose end of the thread */
+
+.composer {
+  position: relative;
+  margin-top: 8px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.composer.focused {
+  background: color-mix(in srgb, var(--bg-raised) 48%, transparent);
+  border-color: color-mix(in srgb, var(--thread) 26%, var(--line));
+}
+.composer.is-masked.focused {
+  border-color: color-mix(in srgb, var(--acc) 40%, var(--line));
+}
+.composer-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.comp-glyph {
+  color: var(--thread);
+  font-weight: 600;
+  line-height: 1.5;
+  flex: none;
+  transition: color var(--t-slow) var(--ease);
+}
+.composer.is-masked .comp-glyph {
+  color: var(--acc);
+}
+.ta-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.comp-field {
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 0;
+  font-size: inherit;
+  line-height: 1.5;
+  color: var(--term-fg);
+  caret-color: var(--thread);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+.comp-field::placeholder {
+  color: color-mix(in srgb, var(--tx-4) 80%, transparent);
+}
+input.comp-field {
+  height: 1.5em;
+}
+.ghostline {
+  position: absolute;
+  inset: 0;
+  font-size: inherit;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ghost-pad {
+  color: transparent;
+}
+.ghost {
+  color: var(--tx-4);
+}
+.comp-side {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 7px;
+  height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: height var(--t-med) var(--ease), opacity var(--t-med) var(--ease), margin-top var(--t-med) var(--ease);
+}
+.comp-side.show {
+  height: 22px;
+  opacity: 1;
+  margin-top: 4px;
+  overflow: visible;
+}
+.comp-side .hints,
+.conduit .hints {
+  font-size: 10px;
+  color: var(--tx-4);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+/* running: the conduit — keys pass through to the program */
+.composer.conduit {
+  cursor: pointer;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.conduit-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 22px;
+}
+.conduit-text {
+  font-size: 11px;
+  color: var(--tx-4);
+}
+.conduit-mask-icon {
+  color: var(--acc);
+  flex: none;
+}
+.mask-field {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--acc) 40%, transparent);
+  border-radius: 7px;
+  outline: none;
+  caret-color: var(--acc);
+}
+
+/* session over: the restart row */
+.composer.ended .ended-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ended-text {
+  font-size: 11px;
+  color: var(--tx-3);
+  margin-right: auto;
+}
+
+/* ---- empty state: a fresh thread */
+
+.flow-empty {
+  position: relative;
+  padding: 6px 0 16px;
+}
+.fe-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tx-3);
+}
+.fe-sub {
+  font-size: 12px;
+  color: var(--tx-4);
+  margin-top: 5px;
+  max-width: 46ch;
+  line-height: 1.5;
+}
+.fe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+.fe-chip {
+  padding: 4px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  font-size: 11.5px;
+  color: var(--tx-2);
+  transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.fe-chip:hover {
+  color: var(--tx-1);
+  border-color: color-mix(in srgb, var(--thread) 50%, transparent);
+}
+
+/* scrolled into history while output streams? one pill returns you to now */
+.live-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--tx-2);
+  font-size: 11px;
+  z-index: 7;
+  animation: pop-up var(--t-med) var(--ease-pop);
+}
+.live-pill:hover {
+  color: var(--tx-1);
+  border-color: color-mix(in srgb, var(--thread) 45%, transparent);
+}
+.live-pill svg {
+  color: var(--thread);
 }
 
 /* ============================================================ search bar */
@@ -857,191 +1460,11 @@ button.chip:hover {
   padding-right: 2px;
 }
 
-/* ============================================================ exit overlay */
-
-.exit-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--bg-term) 74%, transparent);
-  backdrop-filter: blur(3px);
-  animation: fade-in var(--t-med) var(--ease);
-}
-.exit-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 22px 30px 20px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-float);
-}
-.exit-glyph {
-  color: var(--tx-3);
-  margin-bottom: 4px;
-}
-.exit-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--tx-1);
-}
-.exit-code {
-  font-size: 10.5px;
-  color: var(--tx-3);
-}
-.exit-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-/* ============================================================ live edge
-   The prompt is not a bar under the terminal — it IS the terminal's cursor.
-   .ledge overlays the sheet; the input sits at the exact cursor cell. */
-
-.ledge {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.ledge-input {
-  position: absolute;
-  display: flex;
-  align-items: flex-start;
-  pointer-events: auto;
-  transition: opacity var(--t-med) var(--ease);
-}
-
-.ledge-glyph {
-  flex: none;
-  font-weight: 600;
-  color: var(--thread);
-  transition: color var(--t-slow) var(--ease);
-}
-.ledge.is-masked .ledge-glyph {
-  color: var(--acc);
-}
-
-.ta-wrap {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-.ledge-field {
-  display: block;
-  width: 100%;
-  background: transparent;
-  border: none;
-  outline: none;
-  resize: none;
-  padding: 0;
-  font-size: inherit;
-  line-height: inherit;
-  color: var(--term-fg);
-  caret-color: var(--thread);
-  white-space: pre-wrap;
-  word-break: break-all;
-  overflow: hidden;
-  position: relative;
-  z-index: 1;
-}
-.ledge-field::placeholder {
-  color: color-mix(in srgb, var(--tx-4) 80%, transparent);
-}
-input.ledge-field {
-  height: 1lh;
-}
-.ledge.is-masked .ledge-field {
-  caret-color: var(--acc);
-}
-
-.ghostline {
-  position: absolute;
-  inset: 0;
-  font-size: inherit;
-  line-height: inherit;
-  white-space: pre-wrap;
-  word-break: break-all;
-  overflow: hidden;
-  pointer-events: none;
-}
-.ghost-pad {
-  color: transparent;
-}
-.ghost {
-  color: var(--tx-4);
-}
-
-/* quiet helpers float in the sheet's corner, only while composing */
-.ledge-side {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 9px 4px 6px;
-  background: color-mix(in srgb, var(--bg-term) 82%, var(--bg-raised));
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  opacity: 0;
-  transform: translateY(4px);
-  pointer-events: none;
-  transition: opacity var(--t-med) var(--ease), transform var(--t-med) var(--ease);
-}
-.ledge-side.show {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-.ledge-side .hints {
-  font-size: 10px;
-  color: var(--tx-4);
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-}
-
-/* scrolled into history? one pill returns you to now */
-.ledge-pill {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 13px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-float);
-  color: var(--tx-2);
-  font-size: 11px;
-  pointer-events: auto;
-  animation: pop-up var(--t-med) var(--ease-pop);
-}
-.ledge-pill:hover {
-  color: var(--tx-1);
-  border-color: color-mix(in srgb, var(--thread) 45%, transparent);
-}
-.ledge-pill svg {
-  color: var(--thread);
-}
-
-/* dropdown (history / completions) — anchored to the prompt, never a modal */
+/* dropdown (history / completions) — anchored to the composer, never a modal */
 .cmenu {
   position: absolute;
+  left: 8px;
+  width: min(560px, calc(100% - 16px));
   z-index: 8;
   pointer-events: auto;
   background: var(--bg-raised);
@@ -1609,16 +2032,38 @@ input.ledge-field {
   }
 }
 
-@keyframes tick-in {
-  from {
-    transform: scaleY(0.3);
-    opacity: 0;
-  }
-}
-
 @keyframes row-in {
   from {
     opacity: 0;
     transform: translateX(-4px);
+  }
+}
+
+/* a new pick is woven: rises into place as the composer line becomes a block */
+@keyframes block-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+@keyframes block-flash {
+  0%,
+  55% {
+    background-color: color-mix(in srgb, var(--thread) 12%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes caret-blink {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0.25;
   }
 }

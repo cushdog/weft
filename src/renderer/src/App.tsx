@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
 import type { PersistedState } from '../../shared/types'
 import { dispatch, focusedTabId, selectTab } from './actions'
+import * as blocks from './blocks'
 import { demoHistory, demoSettings, demoState } from './demo'
 import { makeTab, makeThread, persistedSlice, runtimeOf, useStore, visibleTabs } from './store'
 import * as reg from './terminals'
@@ -131,7 +132,7 @@ export function App(): ReactElement {
           const id = focusedTabId()
           if (id) {
             e.preventDefault()
-            reg.jump(id, e.key === 'ArrowUp' ? -1 : 1)
+            blocks.flowNav(id, e.key === 'ArrowUp' ? -1 : 1)
           }
           return
         }

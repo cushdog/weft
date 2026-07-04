@@ -1,8 +1,9 @@
 // Every user-facing verb, reachable from menu, palette, keys, and context menus.
 
 import type { ThreadState } from '../../shared/types'
+import * as blocks from './blocks'
 import type { IconName } from './icons'
-import { findTab, runtimeOf, useStore, visibleTabs } from './store'
+import { findTab, paneModeOf, runtimeOf, useStore, visibleTabs } from './store'
 import type { CtxItem } from './store'
 import * as reg from './terminals'
 
@@ -87,7 +88,9 @@ export function sendToAgent(): void {
   const thread = activeThread()
   if (!thread) return
   const focused = focusedTabId()
-  let text = focused ? reg.getSelectionText(focused) : ''
+  // Weave selections are plain DOM selections; stage/classic use xterm's.
+  let text = String(window.getSelection() ?? '')
+  if (!text && focused) text = reg.getSelectionText(focused)
   if (!text && focused) text = reg.getDraft(focused)
   text = text.trim()
   if (!text) {
@@ -169,7 +172,14 @@ export function dispatch(action: string): void {
     }
     case 'clear': {
       const id = focusedTabId()
-      if (id) reg.clear(id)
+      if (!id) break
+      if (paneModeOf(s, id) === 'weave') {
+        // Weave off the finished blocks; reset the engine buffer when idle.
+        const { clearTerm } = blocks.clearBlocks(id)
+        if (clearTerm) reg.clear(id)
+      } else {
+        reg.clear(id)
+      }
       break
     }
     case 'split': {
@@ -189,10 +199,15 @@ export function dispatch(action: string): void {
       break
     }
     case 'composer:toggle': {
+      // ⌘J: weave ⇄ classic (the honest raw grid).
       const id = focusedTabId()
       if (!id) break
       const tab = findTab(s, id)?.tab
       if (!tab) break
+      if (!tab.composerOn && runtimeOf(s, id).integrated === false) {
+        s.toast('This shell has no Weft hooks — classic only', 'info')
+        break
+      }
       s.setTabComposer(id, !tab.composerOn)
       requestAnimationFrame(() => (tab.composerOn ? reg.focusTerm(id) : reg.focusComposer(id)))
       break
@@ -239,9 +254,9 @@ export const paletteActions: PaletteAction[] = [
   { label: 'Send selection to Claude', action: 'agent:send', kbd: '⇧⌘A', icon: 'send' },
   { label: 'Toggle split', action: 'split', kbd: '⌘\\', icon: 'split' },
   { label: 'Pin tab to split', action: 'pin', icon: 'pin' },
-  { label: 'Find in terminal', action: 'find', kbd: '⌘F', icon: 'search' },
-  { label: 'Clear terminal', action: 'clear', kbd: '⌘K', icon: 'broom' },
-  { label: 'Toggle composer', action: 'composer:toggle', kbd: '⌘J', icon: 'keyboard' },
+  { label: 'Find in session', action: 'find', kbd: '⌘F', icon: 'search' },
+  { label: 'Clear session', action: 'clear', kbd: '⌘K', icon: 'broom' },
+  { label: 'Toggle classic terminal', action: 'composer:toggle', kbd: '⌘J', icon: 'keyboard' },
   { label: 'Toggle sidebar', action: 'sidebar', kbd: '⌘B', icon: 'sidebar' },
   { label: 'Restart tab', action: 'tab:restart', icon: 'restart' },
   { label: 'Close tab', action: 'tab:close', kbd: '⌘W', icon: 'x' },
@@ -260,14 +275,65 @@ interface CtxPoint {
   clientY: number
 }
 
+/** Right-click on the weave: document selection + block-flow verbs. */
+export function openFlowCtx(e: CtxPoint, tabId: string): void {
+  e.preventDefault()
+  const s = st()
+  const found = findTab(s, tabId)
+  if (!found) return
+  const { thread } = found
+  const sel = String(window.getSelection() ?? '')
+  const items: CtxItem[] = [
+    {
+      label: 'Copy',
+      icon: 'copy',
+      kbd: '⌘C',
+      disabled: !sel,
+      run: () => void navigator.clipboard.writeText(sel)
+    },
+    {
+      label: 'Paste',
+      icon: 'clipboard',
+      kbd: '⌘V',
+      run: () =>
+        void navigator.clipboard.readText().then((text) => {
+          if (text) reg.insertOrWrite(tabId, text)
+        })
+    },
+    {
+      label: 'Send selection to Claude',
+      icon: 'send',
+      kbd: '⇧⌘A',
+      disabled: !sel,
+      run: () => sendToAgent()
+    },
+    { sep: true },
+    { label: 'Find in blocks', icon: 'search', kbd: '⌘F', run: () => s.setSearchTab(tabId) },
+    { label: 'Clear session', icon: 'broom', kbd: '⌘K', run: () => dispatch('clear') },
+    { label: 'Classic terminal', icon: 'keyboard', kbd: '⌘J', run: () => dispatch('composer:toggle') },
+    { sep: true },
+    {
+      label: thread.splitOn ? 'Close split' : 'Split with pinned tab',
+      icon: 'split',
+      kbd: '⌘\\',
+      run: () => dispatch('split')
+    },
+    {
+      label: thread.pinnedTabId === tabId && thread.splitOn ? 'Unpin tab' : 'Pin this tab to split',
+      icon: 'pin',
+      run: () => s.setPinned(thread.id, thread.pinnedTabId === tabId && thread.splitOn ? null : tabId)
+    }
+  ]
+  s.setCtx({ x: e.clientX, y: e.clientY, items })
+}
+
 export function openTermCtx(e: CtxPoint, tabId: string): void {
   e.preventDefault()
   const s = st()
   const found = findTab(s, tabId)
   if (!found) return
-  const { thread, tab } = found
+  const { thread } = found
   const hasSel = reg.hasSelection(tabId)
-  const rt = runtimeOf(s, tabId)
   const items: CtxItem[] = [
     {
       label: 'Copy',
@@ -282,9 +348,7 @@ export function openTermCtx(e: CtxPoint, tabId: string): void {
       kbd: '⌘V',
       run: () =>
         void navigator.clipboard.readText().then((text) => {
-          if (!text) return
-          if (tab.composerOn && !rt.alt && reg.insertToComposer(tabId, text)) reg.focusComposer(tabId)
-          else reg.paste(tabId, text)
+          if (text) reg.insertOrWrite(tabId, text)
         })
     },
     {

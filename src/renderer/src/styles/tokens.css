@@ -53,6 +53,29 @@
   --ease: cubic-bezier(0.22, 0.9, 0.28, 1);
   --ease-pop: cubic-bezier(0.3, 1.25, 0.4, 1);
 
+  /* the weave — block flow rhythm */
+  --rail-w: 30px;
+  --flow-pad-x: 20px;
+  --block-gap: 14px;
+
+  /* ANSI 16, warm-tuned (kept in sync with themes.ts xterm palettes) */
+  --ansi-0: #26231f;
+  --ansi-1: #e0756a;
+  --ansi-2: #a3be8a;
+  --ansi-3: #d9b36b;
+  --ansi-4: #89a9c9;
+  --ansi-5: #bd93bd;
+  --ansi-6: #8cbfb4;
+  --ansi-7: #cfc9be;
+  --ansi-8: #5f5b52;
+  --ansi-9: #ec8b80;
+  --ansi-10: #b5d09b;
+  --ansi-11: #e6c687;
+  --ansi-12: #9fbedd;
+  --ansi-13: #cfa6cf;
+  --ansi-14: #a3d4c9;
+  --ansi-15: #ebe7de;
+
   color-scheme: dark;
 }
 
@@ -82,6 +105,24 @@
   --shadow-float: 0 18px 55px -14px rgba(60, 50, 30, 0.35), 0 4px 14px -6px rgba(60, 50, 30, 0.22);
   --shadow-sheet: 0 12px 34px -18px rgba(60, 50, 30, 0.3), 0 2px 8px -4px rgba(60, 50, 30, 0.16);
   --backdrop: rgba(90, 82, 66, 0.28);
+
+  /* ANSI 16 on paper (kept in sync with themes.ts dawn palette) */
+  --ansi-0: #57524a;
+  --ansi-1: #b04a3c;
+  --ansi-2: #5f7d43;
+  --ansi-3: #96702a;
+  --ansi-4: #46698c;
+  --ansi-5: #8a5e8c;
+  --ansi-6: #3e7d72;
+  --ansi-7: #b8b2a6;
+  --ansi-8: #8f8a7e;
+  --ansi-9: #c9604f;
+  --ansi-10: #6f9251;
+  --ansi-11: #ad8335;
+  --ansi-12: #587ea6;
+  --ansi-13: #a172a3;
+  --ansi-14: #4e9385;
+  --ansi-15: #3a362e;
 
   color-scheme: light;
 }

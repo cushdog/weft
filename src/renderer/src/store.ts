@@ -9,9 +9,34 @@ export interface RuntimeTab {
   alt: boolean
   exited: number | null
   masked: boolean
+  /** a command block is currently streaming */
+  running: boolean
+  /** shell integration confirmed (true), absent (false), or unknown (null) */
+  integrated: boolean | null
 }
 
-const runtimeDefaults: RuntimeTab = { alt: false, exited: null, masked: false }
+const runtimeDefaults: RuntimeTab = {
+  alt: false,
+  exited: null,
+  masked: false,
+  running: false,
+  integrated: null
+}
+
+/** Which surface a tab shows: the woven block flow, the full-screen app
+ *  stage, or the classic raw terminal (fallback & ⌘J escape hatch). */
+export type PaneMode = 'weave' | 'stage' | 'classic'
+
+export function paneModeOf(
+  s: { runtime: Record<string, RuntimeTab>; threads: ThreadState[] },
+  tabId: string
+): PaneMode {
+  const rt = runtimeOf(s, tabId)
+  if (rt.alt) return 'stage'
+  const tab = findTab(s, tabId)?.tab
+  if (!tab?.composerOn || rt.integrated === false) return 'classic'
+  return 'weave'
+}
 
 export interface Toast {
   id: number

@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto'
 import { createRequire } from 'module'
 import type { IPty } from 'node-pty'
 import type { PtySpawnRequest, PtySpawnResult } from '../shared/types'
+import { ensureIntegrationScripts, integrationFor } from './shell-integration'
 
 // node-pty is a native module; load defensively so a bad build surfaces as a
 // readable error in the terminal pane instead of a dead window.
@@ -82,6 +83,7 @@ function flush(id: string): void {
 }
 
 export function setupPtys(): void {
+  ensureIntegrationScripts()
   ipcMain.handle('pty:spawn', (event, req: PtySpawnRequest): PtySpawnResult => {
     if (!nodePty) {
       return {
@@ -97,13 +99,14 @@ export function setupPtys(): void {
     } catch {
       cwd = os.homedir()
     }
+    const integ = integrationFor(shell)
     try {
-      const p = nodePty.spawn(shell, ['-l'], {
+      const p = nodePty.spawn(shell, integ?.args ?? ['-l'], {
         name: 'xterm-256color',
         cols: Math.max(2, Math.floor(req.cols) || 80),
         rows: Math.max(2, Math.floor(req.rows) || 24),
         cwd,
-        env: ptyEnv()
+        env: { ...ptyEnv(), ...(integ?.env ?? {}) }
       })
       const id = randomUUID().slice(0, 13)
       const rec: PtyRec = {
@@ -142,7 +145,7 @@ export function setupPtys(): void {
         recs.delete(id)
       })
 
-      return { id, pid: p.pid }
+      return { id, pid: p.pid, integration: integ?.kind ?? null }
     } catch (err) {
       return { error: err instanceof Error ? err.message : String(err) }
     }

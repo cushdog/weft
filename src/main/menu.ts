@@ -61,7 +61,7 @@ export function buildMenu(getWin: () => BrowserWindow | null): void {
         item('Send Selection to Claude', 'Shift+CmdOrCtrl+A', 'agent:send'),
         { type: 'separator' },
         item('Find', 'CmdOrCtrl+F', 'find'),
-        item('Clear Terminal', 'CmdOrCtrl+K', 'clear')
+        item('Clear Session', 'CmdOrCtrl+K', 'clear')
       ]
     },
     {
@@ -73,7 +73,7 @@ export function buildMenu(getWin: () => BrowserWindow | null): void {
         item('Toggle Split', 'CmdOrCtrl+\\', 'split'),
         item('Pin Tab to Split', undefined, 'pin'),
         { type: 'separator' },
-        item('Toggle Composer', 'CmdOrCtrl+J', 'composer:toggle'),
+        item('Toggle Classic Terminal', 'CmdOrCtrl+J', 'composer:toggle'),
         item('Focus Composer', 'CmdOrCtrl+I', 'composer:focus'),
         { type: 'separator' },
         item('Bigger Text', 'CmdOrCtrl+=', 'font:up'),

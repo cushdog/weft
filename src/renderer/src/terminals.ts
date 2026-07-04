@@ -1,18 +1,22 @@
 // Terminal registry — owns every xterm instance and its PTY, outside React.
-// PTY data flows straight into xterm here; React only hears about coarse
-// state changes (alt-screen, exit, activity category).
+//
+// In the weave view the xterm is an invisible engine: it parses the stream,
+// tracks the alternate screen, sizes the pty, and encodes keys while a
+// command runs; the block flow (blocks.ts + Flow.tsx) is what you see. The
+// xterm surface itself only appears on the app stage (alt-screen programs)
+// and in the classic fallback view.
 
 import { Terminal } from '@xterm/xterm'
-import type { IMarker } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { Settings, TabKind } from '../../shared/types'
-import { findTab, runtimeOf, useStore, visibleTabs } from './store'
+import * as blocks from './blocks'
+import { findTab, paneModeOf, runtimeOf, useStore, visibleTabs } from './store'
 import { termFontFamily, xtermTheme } from './themes'
-import { demoTranscript } from './demo'
+import { demoBlocks } from './demo'
 
 const api = window.weft
 
@@ -35,13 +39,9 @@ interface Rec {
   attention: boolean
   idleTimer: ReturnType<typeof setTimeout> | null
   busyEndTimer: ReturnType<typeof setTimeout> | null
+  integTimer: ReturnType<typeof setTimeout> | null
   tail: string
-  marks: IMarker[]
   webgl: WebglAddon | null
-  overlayReq: number
-  cursorHidden: boolean
-  gutter: HTMLDivElement | null
-  band: HTMLDivElement | null
 }
 
 const recs = new Map<string, Rec>()
@@ -96,142 +96,6 @@ export function markViewed(tabId: string): void {
   emitSoon()
 }
 
-// ---------------------------------------------------------------- live edge
-// The composer renders *inside* the terminal at the cursor cell — this block
-// tracks where that cell is and keeps the in-terminal ornaments (command
-// ticks, live-row band) glued to the buffer as it scrolls.
-
-export interface EdgeInfo {
-  /** cursor row is inside the viewport */
-  visible: boolean
-  /** px offsets of the cursor cell, relative to the term wrapper */
-  left: number
-  top: number
-  cellW: number
-  cellH: number
-  /** wrapper content size */
-  width: number
-  height: number
-}
-
-const edgeSubs = new Map<string, Set<(e: EdgeInfo) => void>>()
-
-export function subscribeEdge(tabId: string, cb: (e: EdgeInfo) => void): () => void {
-  let set = edgeSubs.get(tabId)
-  if (!set) {
-    set = new Set()
-    edgeSubs.set(tabId, set)
-  }
-  set.add(cb)
-  const rec = recs.get(tabId)
-  if (rec?.opened) scheduleOverlay(rec)
-  return () => {
-    edgeSubs.get(tabId)?.delete(cb)
-  }
-}
-
-export function wrapperEl(tabId: string): HTMLElement | null {
-  return recs.get(tabId)?.wrapper ?? null
-}
-
-function cellSize(rec: Rec): { w: number; h: number } {
-  const core = (
-    rec.term as unknown as {
-      _core?: { _renderService?: { dimensions?: { css?: { cell?: { width: number; height: number } } } } }
-    }
-  )._core
-  const cell = core?._renderService?.dimensions?.css?.cell
-  if (cell && cell.width > 0 && cell.height > 0) return { w: cell.width, h: cell.height }
-  const screen = rec.wrapper.querySelector('.xterm-screen')
-  if (screen instanceof HTMLElement && rec.term.cols > 0 && rec.term.rows > 0) {
-    return { w: screen.clientWidth / rec.term.cols, h: screen.clientHeight / rec.term.rows }
-  }
-  return { w: 8, h: 17 }
-}
-
-function composerMode(rec: Rec): boolean {
-  const s = useStore.getState()
-  const tab = findTab(s, rec.tabId)?.tab
-  const rt = runtimeOf(s, rec.tabId)
-  return !!tab?.composerOn && !rt.alt && rt.exited === null
-}
-
-function scheduleOverlay(rec: Rec): void {
-  if (rec.overlayReq) return
-  rec.overlayReq = requestAnimationFrame(() => {
-    rec.overlayReq = 0
-    updateOverlays(rec)
-  })
-}
-
-function updateOverlays(rec: Rec): void {
-  if (!rec.opened || !rec.wrapper.isConnected) return
-  const term = rec.term
-  const buf = term.buffer.active
-  const alt = buf.type === 'alternate'
-  const mode = composerMode(rec)
-  const { w: cellW, h: cellH } = cellSize(rec)
-
-  // While the inline prompt owns the edge, the terminal's own cursor retires.
-  if (rec.cursorHidden !== mode) {
-    rec.cursorHidden = mode
-    const base = xtermTheme(useStore.getState().settings.theme)
-    term.options.theme = mode ? { ...base, cursor: '#00000000', cursorAccent: '#00000000' } : base
-  }
-
-  const viewRow = buf.baseY + buf.cursorY - buf.viewportY
-  const visible = viewRow >= 0 && viewRow < term.rows
-  const info: EdgeInfo = {
-    visible,
-    left: buf.cursorX * cellW,
-    top: viewRow * cellH,
-    cellW,
-    cellH,
-    width: rec.wrapper.clientWidth,
-    height: rec.wrapper.clientHeight
-  }
-  const subs = edgeSubs.get(rec.tabId)
-  if (subs) for (const cb of subs) cb(info)
-
-  // Gutter rail: a tick beside every command you've run — scrollback with bones.
-  if (!rec.gutter) {
-    rec.gutter = document.createElement('div')
-    rec.gutter.className = 'term-gutter'
-    rec.wrapper.appendChild(rec.gutter)
-  }
-  const g = rec.gutter
-  if (alt) {
-    g.style.display = 'none'
-  } else {
-    g.style.display = ''
-    const vy = buf.viewportY
-    const rows = rec.marks.filter((m) => !m.isDisposed && m.line >= vy && m.line < vy + term.rows)
-    while (g.children.length > rows.length) g.lastElementChild?.remove()
-    while (g.children.length < rows.length) {
-      const t = document.createElement('i')
-      t.className = 'term-tick'
-      g.appendChild(t)
-    }
-    rows.forEach((m, i) => {
-      const el = g.children[i] as HTMLElement
-      el.style.top = (m.line - vy) * cellH + (cellH - 12) / 2 + 'px'
-    })
-  }
-
-  // Live-row band: a faint thread-hue wash marking "now" against history.
-  if (!rec.band) {
-    rec.band = document.createElement('div')
-    rec.band.className = 'term-liverow'
-    rec.wrapper.appendChild(rec.band)
-  }
-  const showBand = mode && visible
-  rec.band.style.display = showBand ? '' : 'none'
-  if (showBand) {
-    rec.band.style.top = viewRow * cellH + 'px'
-    rec.band.style.height = cellH + 'px'
-  }
-}
-
 // ---------------------------------------------------------------- lifecycle
 
 function ensureRec(tabId: string): Rec | null {
@@ -277,13 +141,9 @@ function ensureRec(tabId: string): Rec | null {
     attention: false,
     idleTimer: null,
     busyEndTimer: null,
+    integTimer: null,
     tail: '',
-    marks: [],
-    webgl: null,
-    overlayReq: 0,
-    cursorHidden: false,
-    gutter: null,
-    band: null
+    webgl: null
   }
   recs.set(tabId, rec)
   return rec
@@ -302,7 +162,6 @@ export function attach(tabId: string, container: HTMLElement): void {
   } else if (rec.opened) {
     fitSoon(tabId)
     rec.term.refresh(0, rec.term.rows - 1)
-    scheduleOverlay(rec)
   }
 }
 
@@ -342,6 +201,8 @@ async function openRec(rec: Rec): Promise<void> {
     console.warn('[weft] webgl renderer unavailable, using DOM renderer', err)
   }
 
+  blocks.attachTerm(rec.tabId, term)
+
   term.onData((d) => {
     if (rec.ptyId) api.pty.write(rec.ptyId, d)
   })
@@ -361,7 +222,22 @@ async function openRec(rec: Rec): Promise<void> {
     }
   })
   term.buffer.onBufferChange(() => {
-    useStore.getState().setRuntime(rec.tabId, { alt: term.buffer.active.type === 'alternate' })
+    const alt = term.buffer.active.type === 'alternate'
+    useStore.getState().setRuntime(rec.tabId, { alt })
+    blocks.onAltChange(rec.tabId, alt)
+    // The stage rising hands the app the keys; the stage falling must land
+    // you back in the composer — unless a parent command is still streaming,
+    // in which case the engine keeps them.
+    requestAnimationFrame(() => {
+      const s = useStore.getState()
+      if (focusedVisibleTab() !== rec.tabId) return
+      if (alt) {
+        term.focus()
+      } else if (paneModeOf(s, rec.tabId) === 'weave') {
+        if (runtimeOf(s, rec.tabId).running) term.focus()
+        else focusComposer(rec.tabId)
+      }
+    })
   })
   term.onSelectionChange(() => {
     const s = useStore.getState()
@@ -372,12 +248,13 @@ async function openRec(rec: Rec): Promise<void> {
   // Let every ⌘-combo pass through to app/menu handlers instead of the pty.
   term.attachCustomKeyEventHandler((ev) => !ev.metaKey)
 
-  // In composer mode the terminal surface is read-only — bounce focus to the composer.
+  // At the weave's prompt the engine surface must never hold focus — any
+  // stray focus (restored windows, programmatic .focus()) bounces to the
+  // composer. While a command runs the engine legitimately owns the keys.
   term.textarea?.addEventListener('focus', () => {
     const s = useStore.getState()
-    const tab = findTab(s, rec.tabId)?.tab
     const rt = runtimeOf(s, rec.tabId)
-    if (tab?.composerOn && !rt.alt && rt.exited === null) {
+    if (paneModeOf(s, rec.tabId) === 'weave' && !rt.running && rt.exited === null) {
       composerHandlers.get(rec.tabId)?.focus()
     }
   })
@@ -397,44 +274,18 @@ async function openRec(rec: Rec): Promise<void> {
       }
     }
     if (!paths.length) return
-    const text = paths.join(' ')
-    const s = useStore.getState()
-    const tab = findTab(s, rec.tabId)?.tab
-    const rt = runtimeOf(s, rec.tabId)
-    const handler = composerHandlers.get(rec.tabId)
-    if (tab?.composerOn && !rt.alt && handler) {
-      handler.insert(text)
-      handler.focus()
-    } else if (rec.ptyId) {
-      api.pty.write(rec.ptyId, text)
-    }
+    insertOrWrite(rec.tabId, paths.join(' '))
   })
-
-  // Live-edge bookkeeping: any paint, scroll, or cursor move can shift the
-  // prompt overlay, the gutter ticks, and the live-row band.
-  term.onRender(() => scheduleOverlay(rec))
-  term.onScroll(() => scheduleOverlay(rec))
-  term.onCursorMove(() => scheduleOverlay(rec))
-  term.onResize(() => scheduleOverlay(rec))
 
   rec.opened = true
   rec.opening = false
   fitNow(rec)
-  scheduleOverlay(rec)
 
   if (api.flags.demo) {
-    const demo = demoTranscript(rec.tabId)
+    const demo = demoBlocks(rec.tabId)
     if (demo) {
-      term.write(demo, () => {
-        // Seed gutter ticks at the transcript's prompt lines for design QA.
-        const rows = demo.split('\r\n')
-        rows.forEach((line, i) => {
-          if (!line.includes('❯')) return
-          const m = term.registerMarker(i - (rows.length - 1))
-          if (m) rec.marks.push(m)
-        })
-        scheduleOverlay(rec)
-      })
+      useStore.getState().setRuntime(rec.tabId, { integrated: true })
+      blocks.seedDemo(rec.tabId, term, demo)
     }
   }
   void spawn(rec)
@@ -442,6 +293,19 @@ async function openRec(rec: Rec): Promise<void> {
 
 function shellQuote(p: string): string {
   return /[^\w@%+=:,./-]/.test(p) ? `'${p.replace(/'/g, `'\\''`)}'` : p
+}
+
+/** Dropped paths and context-menu pastes: composer when it owns input, else pty. */
+export function insertOrWrite(tabId: string, text: string): void {
+  const s = useStore.getState()
+  const rt = runtimeOf(s, tabId)
+  const handler = composerHandlers.get(tabId)
+  if (paneModeOf(s, tabId) === 'weave' && !rt.running && handler) {
+    handler.insert(text)
+    handler.focus()
+  } else {
+    paste(tabId, text)
+  }
 }
 
 async function spawn(rec: Rec): Promise<void> {
@@ -471,12 +335,36 @@ async function spawn(rec: Rec): Promise<void> {
   rec.pid = res.pid ?? null
   byPty.set(res.id, rec)
   useStore.getState().setRuntime(rec.tabId, { exited: null })
+
+  // Integration verdict: unknown shells fall back to classic immediately;
+  // hooked shells get a grace period for the first 133;A to arrive.
+  if (rec.integTimer) clearTimeout(rec.integTimer)
+  if (!res.integration) {
+    if (runtimeOf(useStore.getState(), rec.tabId).integrated === null) {
+      useStore.getState().setRuntime(rec.tabId, { integrated: false })
+    }
+  } else {
+    rec.integTimer = setTimeout(() => {
+      const st = useStore.getState()
+      if (runtimeOf(st, rec.tabId).integrated === null) {
+        st.setRuntime(rec.tabId, { integrated: false })
+      }
+    }, 6000)
+  }
 }
 
 let ipcReady = false
 export function initTerminalIpc(): void {
   if (ipcReady) return
   ipcReady = true
+  blocks.setTermHooks({
+    focusComposer: (tabId) => {
+      // A finished command hands focus back — but never steals it from
+      // another tab's pane or another surface the user is working in.
+      if (focusedVisibleTab() === tabId) focusComposer(tabId)
+    },
+    refreshCwd: (tabId) => refreshCwd(tabId)
+  })
   api.pty.onData(({ id, data }) => {
     const rec = byPty.get(id)
     if (rec) handleData(rec, data)
@@ -487,6 +375,7 @@ export function initTerminalIpc(): void {
     byPty.delete(id)
     rec.ptyId = null
     rec.pid = null
+    blocks.onPtyExit(rec.tabId, exitCode)
     useStore.getState().setRuntime(rec.tabId, { exited: exitCode })
     emitSoon()
   })
@@ -497,12 +386,13 @@ export function initTerminalIpc(): void {
     if (v.left) markViewed(v.left)
     if (v.right) markViewed(v.right)
   })
-  // Composer toggles / alt-screen / exit all change what the live edge shows.
-  useStore.subscribe(() => {
-    for (const rec of recs.values()) {
-      if (rec.opened && rec.wrapper.isConnected) scheduleOverlay(rec)
-    }
-  })
+}
+
+function focusedVisibleTab(): string | null {
+  const s = useStore.getState()
+  const thread = s.threads.find((t) => t.id === s.activeThreadId)
+  const v = visibleTabs(thread, s.prevActive)
+  return s.focusedPane === 'right' && v.right ? v.right : v.left
 }
 
 function handleData(rec: Rec, data: string): void {
@@ -593,6 +483,23 @@ export function write(tabId: string, data: string): void {
   if (rec?.ptyId) api.pty.write(rec.ptyId, data)
 }
 
+/** Run a command from the composer, a re-run, or a starter chip. */
+export function runCommand(tabId: string, threadId: string, text: string): void {
+  const cmd = text.replace(/\n+$/, '')
+  if (!cmd.trim()) return
+  blocks.setPendingCommand(tabId, cmd)
+  write(tabId, cmd.includes('\n') ? `\x1b[200~${cmd}\x1b[201~\r` : cmd + '\r')
+  const s = useStore.getState()
+  s.appendHistory(threadId, cmd)
+  if (!s.settings.welcomed) s.updateSettings({ welcomed: true })
+  setTimeout(() => refreshCwd(tabId), 450)
+}
+
+/** ⌃C to the foreground process — the conduit's interrupt. */
+export function interrupt(tabId: string): void {
+  write(tabId, '\x03')
+}
+
 export function clear(tabId: string): void {
   recs.get(tabId)?.term.clear()
 }
@@ -606,6 +513,12 @@ export function focusTerm(tabId: string): void {
 }
 
 export function focusComposer(tabId: string): void {
+  const s = useStore.getState()
+  const rt = runtimeOf(s, tabId)
+  if (paneModeOf(s, tabId) !== 'weave' || rt.running) {
+    focusTerm(tabId)
+    return
+  }
   const handler = composerHandlers.get(tabId)
   if (handler) handler.focus()
   else focusTerm(tabId)
@@ -644,33 +557,6 @@ export function getDraft(tabId: string): string {
 export function setDraft(tabId: string, draft: string): void {
   if (draft) drafts.set(tabId, draft)
   else drafts.delete(tabId)
-}
-
-export function markCommand(tabId: string): void {
-  const rec = recs.get(tabId)
-  if (!rec?.opened) return
-  const marker = rec.term.registerMarker(0)
-  if (marker) rec.marks.push(marker)
-  rec.marks = rec.marks.filter((m) => !m.isDisposed).slice(-200)
-}
-
-export function jump(tabId: string, dir: -1 | 1): void {
-  const rec = recs.get(tabId)
-  if (!rec?.opened) return
-  const lines = rec.marks
-    .filter((m) => !m.isDisposed && m.line >= 0)
-    .map((m) => m.line)
-    .sort((a, b) => a - b)
-  const cur = rec.term.buffer.active.viewportY
-  if (dir < 0) {
-    const target = [...lines].reverse().find((l) => l < cur)
-    if (target !== undefined) rec.term.scrollToLine(target)
-    else if (lines[0] !== undefined) rec.term.scrollToLine(lines[0])
-  } else {
-    const target = lines.find((l) => l > cur)
-    if (target !== undefined) rec.term.scrollToLine(target)
-    else rec.term.scrollToBottom()
-  }
 }
 
 export function hasSelection(tabId: string): boolean {
@@ -724,10 +610,10 @@ export function respawn(tabId: string): void {
     rec.ptyId = null
   }
   rec.term.reset()
-  rec.marks = []
   rec.tail = ''
+  blocks.onRespawn(tabId)
   if (rec.kind === 'agent') autorun.add(tabId)
-  useStore.getState().setRuntime(tabId, { exited: null, alt: false, masked: false })
+  useStore.getState().setRuntime(tabId, { exited: null, alt: false, masked: false, integrated: null })
   if (rec.opened) void spawn(rec)
 }
 
@@ -738,10 +624,11 @@ export function disposeTab(tabId: string): void {
   drafts.delete(tabId)
   autorun.delete(tabId)
   composerHandlers.delete(tabId)
+  blocks.disposeModel(tabId)
   if (rec.idleTimer) clearTimeout(rec.idleTimer)
   if (rec.busyEndTimer) clearTimeout(rec.busyEndTimer)
+  if (rec.integTimer) clearTimeout(rec.integTimer)
   cancelAnimationFrame(rec.fitReq)
-  cancelAnimationFrame(rec.overlayReq)
   if (rec.ptyId) {
     byPty.delete(rec.ptyId)
     api.pty.kill(rec.ptyId)
@@ -759,13 +646,9 @@ export function applySettings(settings: Settings): void {
   for (const rec of recs.values()) {
     rec.term.options.fontSize = settings.fontSize
     rec.term.options.theme = xtermTheme(settings.theme)
-    rec.cursorHidden = false // let the overlay pass re-hide it on the new theme
     rec.term.options.cursorBlink = settings.cursorBlink
     rec.term.options.cursorStyle = settings.cursorStyle
     rec.term.options.scrollback = settings.scrollback
-    if (rec.opened) {
-      fitSoon(rec.tabId)
-      scheduleOverlay(rec)
-    }
+    if (rec.opened) fitSoon(rec.tabId)
   }
 }
